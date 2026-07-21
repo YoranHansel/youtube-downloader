@@ -72,10 +72,13 @@ def index():
             'outtmpl': output_template,
             'quiet': True,
             'noplaylist': True,
-            'format': 'best[ext=mp4]/best',
+            'format': 'bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best[ext=mp4]/best',
             'no_warnings': True,
             'prefer_ffmpeg': False,
             'postprocessors': [],
+            'socket_timeout': 30,
+            'retries': 3,
+            'restrictfilenames': False,
         }
 
         try:
