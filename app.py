@@ -20,7 +20,7 @@ HTML_TEMPLATE = """
       h1 { margin-top: 0; }
       form { display: flex; flex-direction: column; gap: 16px; }
       label { font-weight: 600; }
-      input { padding: 12px; border-radius: 8px; border: 1px solid #64748b; background: #0f172a; color: #f8fafc; }
+      input, select { padding: 12px; border-radius: 8px; border: 1px solid #64748b; background: #0f172a; color: #f8fafc; }
       button { padding: 12px 16px; border: none; border-radius: 8px; background: #2563eb; color: white; cursor: pointer; font-size: 16px; }
       .message { margin-top: 16px; padding: 12px; border-radius: 8px; background: #1e293b; }
     </style>
@@ -34,6 +34,13 @@ HTML_TEMPLATE = """
         <input id="video_url" name="video_url" type="url" placeholder="https://www.youtube.com/watch?v=..." required>
         <label for="file_name">Nome do arquivo</label>
         <input id="file_name" name="file_name" type="text" placeholder="meu-video" required>
+        <label for="quality">Qualidade</label>
+        <select id="quality" name="quality">
+          <option value="1080">1080p</option>
+          <option value="720">720p</option>
+          <option value="480">480p</option>
+          <option value="best">Melhor disponível</option>
+        </select>
         <button type="submit">Baixar vídeo</button>
       </form>
       {% if message %}
@@ -57,6 +64,7 @@ def index():
     if request.method == 'POST':
         video_url = request.form.get('video_url', '').strip()
         file_name = request.form.get('file_name', '').strip()
+        quality = request.form.get('quality', '1080')
 
         if not video_url:
             return render_template_string(HTML_TEMPLATE, message='Por favor, insira um link do vídeo.')
@@ -68,17 +76,25 @@ def index():
         temp_dir = tempfile.mkdtemp(prefix='yt-dlp-', dir=tempfile.gettempdir())
         output_template = os.path.join(temp_dir, f'{sanitized_name}.%(ext)s')
 
+        quality_map = {
+            '1080': 'best[height<=1080][ext=mp4]/best[ext=mp4]/best',
+            '720': 'best[height<=720][ext=mp4]/best[ext=mp4]/best',
+            '480': 'best[height<=480][ext=mp4]/best[ext=mp4]/best',
+            'best': 'best[ext=mp4]/best',
+        }
+
         ydl_opts = {
             'outtmpl': output_template,
             'quiet': True,
             'noplaylist': True,
-            'format': 'bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best[ext=mp4]/best',
+            'format': quality_map.get(quality, quality_map['1080']),
             'no_warnings': True,
             'prefer_ffmpeg': False,
             'postprocessors': [],
             'socket_timeout': 30,
             'retries': 3,
             'restrictfilenames': False,
+            'merge_output_format': None,
         }
 
         try:
@@ -87,6 +103,7 @@ def index():
             title = info.get('title', sanitized_name) if isinstance(info, dict) else sanitized_name
             final_name = sanitize_filename(title)
             downloaded_file = None
+            selected_resolution = 'desconhecida'
             for entry in os.listdir(temp_dir):
                 if entry.startswith(f'{sanitized_name}.') or entry.startswith(f'{final_name}.'):
                     downloaded_file = os.path.join(temp_dir, entry)
@@ -101,10 +118,24 @@ def index():
             if not downloaded_file:
                 raise FileNotFoundError('Arquivo não encontrado após o download.')
 
+            if isinstance(info, dict):
+                formats = info.get('formats', [])
+                selected_format = None
+                for fmt in formats:
+                    if fmt.get('ext') == 'mp4' and fmt.get('vcodec') not in ('none', None):
+                        if fmt.get('height'):
+                            selected_format = fmt
+                            selected_resolution = f"{fmt.get('height')}p"
+                            break
+                if selected_format is None and formats:
+                    selected_format = formats[0]
+                    selected_resolution = str(selected_format.get('height') or 'desconhecida')
+
             download_name = f'{sanitized_name}{os.path.splitext(downloaded_file)[1]}'
             final_path = os.path.join(temp_dir, download_name)
             os.rename(downloaded_file, final_path)
-            return send_file(final_path, as_attachment=True, download_name=download_name)
+            message = f'Vídeo baixado com sucesso. Resolução selecionada: {selected_resolution}.'
+            return render_template_string(HTML_TEMPLATE, message=message)
         except Exception as exc:
             message = f'Falha ao baixar o vídeo: {exc}'
             return render_template_string(HTML_TEMPLATE, message=message)
