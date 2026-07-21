@@ -77,17 +77,17 @@ def index():
         output_template = os.path.join(temp_dir, f'{sanitized_name}.%(ext)s')
 
         quality_map = {
-            '1080': 'best[height<=1080][ext=mp4]/best[ext=mp4]/best',
-            '720': 'best[height<=720][ext=mp4]/best[ext=mp4]/best',
-            '480': 'best[height<=480][ext=mp4]/best[ext=mp4]/best',
-            'best': 'best[ext=mp4]/best',
+            '1080': 'bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best[ext=mp4]/best',
+            '720': 'bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/best[ext=mp4]/best',
+            '480': 'bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/best[height<=480][ext=mp4]/best[ext=mp4]/best',
+            'best': 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
         }
 
         ydl_opts = {
             'outtmpl': output_template,
             'quiet': True,
             'noplaylist': True,
-            'format': quality_map.get(quality, quality_map['1080']),
+            'format': 'bestvideo[ext=mp4]/best[ext=mp4]/best',
             'no_warnings': True,
             'prefer_ffmpeg': False,
             'postprocessors': [],
@@ -134,8 +134,7 @@ def index():
             download_name = f'{sanitized_name}{os.path.splitext(downloaded_file)[1]}'
             final_path = os.path.join(temp_dir, download_name)
             os.rename(downloaded_file, final_path)
-            message = f'Vídeo baixado com sucesso. Resolução selecionada: {selected_resolution}.'
-            return render_template_string(HTML_TEMPLATE, message=message)
+            return send_file(final_path, as_attachment=True, download_name=download_name)
         except Exception as exc:
             message = f'Falha ao baixar o vídeo: {exc}'
             return render_template_string(HTML_TEMPLATE, message=message)
