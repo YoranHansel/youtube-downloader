@@ -1,5 +1,6 @@
 import os
 import re
+import shutil
 import tempfile
 
 from flask import Flask, render_template_string, request, send_file
@@ -58,6 +59,37 @@ def sanitize_filename(name: str) -> str:
     return name or "video"
 
 
+def is_ffmpeg_installed() -> bool:
+    ffmpeg = shutil.which('ffmpeg')
+    return ffmpeg is not None
+
+
+def get_ffmpeg_path() -> str | None:
+    possible_paths = [
+        shutil.which('ffmpeg'),
+        os.path.join(os.getenv('ProgramFiles', ''), 'ffmpeg', 'bin', 'ffmpeg.exe'),
+        os.path.join(os.getenv('LOCALAPPDATA', ''), 'Microsoft', 'WinGet', 'Packages', 'Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe', 'ffmpeg-8.1.2-full_build', 'bin', 'ffmpeg.exe'),
+        os.path.join(os.path.expanduser('~'), 'AppData', 'Local', 'Microsoft', 'WinGet', 'Packages', 'Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe', 'ffmpeg-8.1.2-full_build', 'bin', 'ffmpeg.exe'),
+    ]
+    for path in possible_paths:
+        if path and os.path.exists(path):
+            return path
+    return None
+
+
+def get_ffprobe_path() -> str | None:
+    possible_paths = [
+        shutil.which('ffprobe'),
+        os.path.join(os.getenv('ProgramFiles', ''), 'ffmpeg', 'bin', 'ffprobe.exe'),
+        os.path.join(os.getenv('LOCALAPPDATA', ''), 'Microsoft', 'WinGet', 'Packages', 'Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe', 'ffmpeg-8.1.2-full_build', 'bin', 'ffprobe.exe'),
+        os.path.join(os.path.expanduser('~'), 'AppData', 'Local', 'Microsoft', 'WinGet', 'Packages', 'Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe', 'ffmpeg-8.1.2-full_build', 'bin', 'ffprobe.exe'),
+    ]
+    for path in possible_paths:
+        if path and os.path.exists(path):
+            return path
+    return None
+
+
 @app.route('/', methods=['GET', 'POST'])
 def index():
     message = None
@@ -84,19 +116,30 @@ def index():
         }
 
         selected_format = quality_map.get(quality, quality_map['best'])
+        ffmpeg_path = get_ffmpeg_path()
+        ffprobe_path = get_ffprobe_path()
+        use_ffmpeg = bool(ffmpeg_path and ffprobe_path)
+        if use_ffmpeg:
+            format_string = selected_format
+            merge_output_format = 'mp4'
+        else:
+            format_string = quality_map.get(quality, quality_map['best']).split('+')[0]
+            merge_output_format = None
 
         ydl_opts = {
             'outtmpl': output_template,
             'quiet': True,
             'noplaylist': True,
-            'format': selected_format,
+            'format': format_string,
             'no_warnings': True,
-            'prefer_ffmpeg': True,
+            'prefer_ffmpeg': use_ffmpeg,
             'postprocessors': [],
             'socket_timeout': 30,
             'retries': 3,
             'restrictfilenames': False,
-            'merge_output_format': 'mp4',
+            'merge_output_format': merge_output_format,
+            'ffmpeg_location': ffmpeg_path,
+            'ffprobe_location': ffprobe_path,
         }
 
         try:
