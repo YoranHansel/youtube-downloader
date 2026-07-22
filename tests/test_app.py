@@ -28,7 +28,9 @@ def test_download_requires_video_url(client):
     assert 'insira um link' in html.lower()
 
 
-def test_download_returns_file_response(client, monkeypatch):
+def test_download_uses_quality_based_video_audio_merge(client, monkeypatch):
+    captured = {}
+
     class FakeYoutubeDL:
         def __init__(self, options):
             self.options = options
@@ -40,6 +42,8 @@ def test_download_returns_file_response(client, monkeypatch):
             return False
 
         def extract_info(self, url, download=True):
+            captured['format'] = self.options['format']
+            captured['merge_output_format'] = self.options['merge_output_format']
             output_path = self.options['outtmpl'].replace('%(ext)s', 'mp4')
             os.makedirs(os.path.dirname(output_path), exist_ok=True)
             with open(output_path, 'wb') as handle:
@@ -48,8 +52,10 @@ def test_download_returns_file_response(client, monkeypatch):
 
     monkeypatch.setattr(app_module, 'YoutubeDL', FakeYoutubeDL)
 
-    response = client.post('/', data={'video_url': 'https://youtube.com/watch?v=abc', 'file_name': 'demo', 'quality': '720'})
+    response = client.post('/', data={'video_url': 'https://youtube.com/watch?v=abc', 'file_name': 'demo', 'quality': '1080'})
 
     assert response.status_code == 200
+    assert captured['format'].startswith('bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]')
+    assert captured['merge_output_format'] == 'mp4'
     assert response.mimetype == 'video/mp4'
     assert 'attachment' in response.headers.get('Content-Disposition', '').lower()

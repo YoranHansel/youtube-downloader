@@ -83,18 +83,20 @@ def index():
             'best': 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
         }
 
+        selected_format = quality_map.get(quality, quality_map['best'])
+
         ydl_opts = {
             'outtmpl': output_template,
             'quiet': True,
             'noplaylist': True,
-            'format': 'bestvideo[ext=mp4]/best[ext=mp4]/best',
+            'format': selected_format,
             'no_warnings': True,
-            'prefer_ffmpeg': False,
+            'prefer_ffmpeg': True,
             'postprocessors': [],
             'socket_timeout': 30,
             'retries': 3,
             'restrictfilenames': False,
-            'merge_output_format': None,
+            'merge_output_format': 'mp4',
         }
 
         try:
